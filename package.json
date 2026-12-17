@@ -1,0 +1,13 @@
+{
+  "name": "noel-nas-alturas",
+  "version": "1.0.0",
+  "description": "Jogo Noel nas Alturas para live do TikTok, com ponte de presentes",
+  "type": "module",
+  "main": "server.js",
+  "scripts": { "start": "node server.js" },
+  "engines": { "node": ">=20" },
+  "dependencies": {
+    "tiktok-live-connector": "2.6.0",
+    "ws": "^8.18.0"
+  }
+}
