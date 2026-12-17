@@ -56,7 +56,7 @@ setInterval(() => {
 
 // ---------- conexão com a live ----------
 let conn = null, tentando = false;
-const quem = u => ({ uniqueId: u?.uniqueId || '', nickname: u?.nickname || u?.uniqueId || '' });
+const quem = u => ({ uniqueId: u?.uniqueId || u?.displayId || '', nickname: u?.nickname || u?.uniqueId || u?.displayId || '' });
 
 async function conectar() {
   if (tentando) return;
@@ -65,17 +65,28 @@ async function conectar() {
     conn = new TikTokLiveConnection(USER, { processInitialData: false });
 
     conn.on(WebcastEvent.GIFT, d => {
-      const g = d.giftDetails || {};
-      send('gift', {
-        giftName: g.giftName || d.extendedGiftInfo?.name || '',
-        giftType: g.giftType,
+      const g = d.gift || {}, gd = d.giftDetails || {};
+      const ev = {
+        giftName: g.name || gd.giftName || d.extendedGiftInfo?.name || '',
+        giftType: Number(g.type ?? gd.giftType ?? d.extendedGiftInfo?.type ?? 0),
         repeatEnd: !!d.repeatEnd,
         repeatCount: d.repeatCount || 1,
-        diamondCount: g.diamondCount || 0,
+        diamondCount: g.diamondCount || gd.diamondCount || d.extendedGiftInfo?.diamond_count || 0,
         ...quem(d.user)
-      });
+      };
+      if (ev.giftType !== 1 || ev.repeatEnd) console.log('[presente]', ev.giftName || '(sem nome)', 'x' + ev.repeatCount, '| ' + ev.diamondCount + ' diamante(s) | de', ev.nickname);
+      send('gift', ev);
     });
-    conn.on(WebcastEvent.LIKE, d => send('like', { likeCount: d.likeCount || 1, ...quem(d.user) }));
+    conn.on(WebcastEvent.LIKE, d => {
+      const n = Number(d.count ?? d.likeCount ?? 1) || 1;
+      console.log('[curtida]', n, 'de', quem(d.user).nickname);
+      send('like', { likeCount: n, ...quem(d.user) });
+    });
+    conn.on(WebcastEvent.CHAT, d => {
+      const texto = String(d.content || d.comment || '').slice(0, 80);
+      console.log('[comentario]', quem(d.user).nickname + ':', texto);
+      send('chat', { comment: texto, ...quem(d.user) });
+    });
     conn.on(WebcastEvent.FOLLOW, d => send('follow', quem(d.user)));
     conn.on(WebcastEvent.STREAM_END, () => { setStatus(false, 'A live terminou'); depois(); });
     conn.on('disconnected', () => { setStatus(false, 'Conexão com a live caiu, tentando de novo'); depois(); });
