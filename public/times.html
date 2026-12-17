@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Brasileirão da Live">
+<title>Brasileirão da Live</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Nunito:wght@600;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:#06130c;color:#fff;font:16px/1.5 Nunito,system-ui,sans-serif;height:100vh;overflow:hidden;display:flex;align-items:center;justify-content:center;gap:20px}
+canvas{height:100vh;width:auto;max-width:100vw;aspect-ratio:9/16;display:block}
+#p{width:290px;background:#0f2a1a;border-radius:16px;padding:16px;display:flex;flex-direction:column;gap:8px;max-height:96vh;overflow:auto}
+#p h2{font:24px 'Lilita One',sans-serif;margin:0}
+#p small{color:#b9d9c4}
+#p button{min-height:40px;border:0;border-radius:10px;font:800 14px Nunito,sans-serif;cursor:pointer;color:#0b1a10;text-align:left;padding:0 12px;display:flex;justify-content:space-between;align-items:center}
+#p button:focus-visible{outline:3px solid #fff;outline-offset:2px}
+#p input{min-height:40px;border-radius:10px;border:0;padding:0 12px;font:800 15px Nunito,sans-serif}
+#st{display:flex;gap:8px;align-items:center;font-weight:800}
+#st i{width:12px;height:12px;border-radius:50%;background:#ff4d6d;flex:none}
+#st.on i{background:#3ddc84}
+@media(max-width:800px){body{display:block;overflow:auto;height:auto}canvas{height:auto;width:100vw}#p{width:auto;margin:12px;max-height:none}}
+body.obs #p{display:none}
+body.obs{display:flex;height:100vh;height:100dvh;overflow:hidden;background:#000}
+body.obs canvas{height:100vh;height:100dvh;width:auto;max-width:100vw}
+</style>
+</head>
+<body>
+<canvas id="c" width="1080" height="1920" aria-label="Jogo Brasileirão da Live"></canvas>
+<aside id="p">
+<h2>Painel de teste</h2>
+<div id="st"><i></i><span>Conectando…</span></div>
+<small>Para a live, abra o link terminando em #obs (só o jogo). Os botões abaixo simulam presentes.</small>
+<div id="gb"></div>
+<button id="bl" style="background:#7ee0ff">Curtidas +10 (time do teste) <span>+10</span></button>
+<button id="bc" style="background:#ffffff">Comentário (time do teste) <span>+2</span></button>
+<button id="bf" style="background:#3ddc84">Seguidor (time do teste) <span>+20</span></button>
+<label for="dur" style="font-weight:800">Tempo da rodada (minutos, 0 = sem fim)</label>
+<input id="dur" type="number" min="0" step="1" value="5">
+<button id="bn" style="background:#ffd23f">Encerrar rodada agora</button>
+<button id="br" style="background:#d9d4ff">Zerar tudo (pontos e títulos)</button>
+</aside>
+<script>
+{
+const W=1080,H=1920;
+// times: nome, cores, palavras que entram pelo comentário, presentes do time
+const TEAMS=[
+ {n:'Flamengo',c1:'#d0021b',c2:'#111111',k:['flamengo','mengo','fla'],g:['rose','rosa'],gn:'Rosa'},
+ {n:'Palmeiras',c1:'#0b6b3a',c2:'#ffffff',k:['palmeiras','verdao','verdão'],g:['finger heart','coração','coracao','heart'],gn:'Coração'},
+ {n:'Corinthians',c1:'#111111',c2:'#ffffff',k:['corinthians','timao','timão'],g:['tiktok'],gn:'TikTok'},
+ {n:'São Paulo',c1:'#e10600',c2:'#ffffff',k:['sao paulo','são paulo','spfc','tricolor'],g:['ice cream cone','ice cream','sorvete'],gn:'Sorvete'},
+ {n:'Vasco',c1:'#111111',c2:'#e10600',k:['vasco'],g:['gg'],gn:'GG'},
+ {n:'Grêmio',c1:'#0d80bf',c2:'#111111',k:['gremio','grêmio'],g:['heart me','me ama'],gn:'Heart Me'},
+ {n:'Remo',c1:'#0b2a6b',c2:'#ffffff',k:['remo','leao','leão'],g:['doughnut','donut','rosquinha'],gn:'Rosquinha'},
+ {n:'Paysandu',c1:'#3fa9f5',c2:'#ffffff',k:['paysandu','papao','papão','bicolor'],g:['perfume'],gn:'Perfume'}
+];
+const PT={like:1,chat:2,follow:20,diamond:10};
+const cv=document.getElementById('c'),x=cv.getContext('2d');
+const norm=s=>String(s||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim();
+
+// estado (fica salvo se a página recarregar)
+let S={pts:TEAMS.map(()=>0),tit:TEAMS.map(()=>0),round:1,end:0,dur:5};
+try{const v=JSON.parse(localStorage.getItem('brasileirao')||'null');if(v&&v.pts&&v.pts.length===TEAMS.length)S=v}catch(e){}
+const save=()=>{try{localStorage.setItem('brasileirao',JSON.stringify(S))}catch(e){}};
+const fans={}; // pessoa -> time
+let rowY=TEAMS.map((t,i)=>i),feed=[],pops=[],conf=[],champ=null,clock=0,t0=performance.now();
+if(!S.end&&S.dur>0)S.end=Date.now()+S.dur*60000;
+
+function order(){return TEAMS.map((t,i)=>i).sort((a,b)=>S.pts[b]-S.pts[a]||S.tit[b]-S.tit[a]||a-b)}
+function teamByGift(name){const n=norm(name);return TEAMS.findIndex(t=>t.g.some(k=>norm(k)===n))}
+function teamByText(txt){const n=' '+norm(txt)+' ';return TEAMS.findIndex(t=>t.k.some(k=>n.includes(norm(k))))}
+function pushFeed(a,b,c){feed.unshift({a,b,c,t:0});feed.length=Math.min(feed.length,3)}
+function add(ti,p,who,what){
+ if(ti<0||!p)return;S.pts[ti]+=p;save();
+ pops.push({ti,txt:'+'+p,t:0});
+ if(what)pushFeed((who?'@'+who+' ':'')+what,'+'+p+' '+TEAMS[ti].n,'#7ee0a0');
+}
+function key(d){return d.uniqueId||d.nickname||''}
+
+function gift(d,who){
+ if(d.giftType===1&&!d.repeatEnd)return;
+ const n=d.repeatCount||1,dia=d.diamondCount||1,p=dia*PT.diamond*n;
+ let ti=teamByGift(d.giftName);const nome=ti>=0?TEAMS[ti].gn:(d.giftName||'presente');
+ if(ti<0)ti=fans[key(d)]??-1;
+ if(ti<0){ti=order()[TEAMS.length-1];}
+ if(key(d))fans[key(d)]=ti;
+ add(ti,p,who,'mandou '+(n>1?n+'x ':'')+nome);
+}
+function like(d,who){const ti=fans[key(d)];if(ti==null)return;add(ti,(d.likeCount||1)*PT.like,who,'curtiu '+(d.likeCount||1)+'x')}
+function chat(d,who){
+ const j=teamByText(d.comment);
+ if(j>=0&&key(d)){const novo=fans[key(d)]!==j;fans[key(d)]=j;if(novo)pushFeed('@'+(who||'alguém')+' entrou no '+TEAMS[j].n,'bem-vindo!','#ffd23f')}
+ const ti=fans[key(d)];if(ti==null)return;add(ti,PT.chat,who,'comentou');
+}
+function follow(d,who){const ti=fans[key(d)];if(ti==null)return;add(ti,PT.follow,who,'seguiu')}
+
+function endRound(){
+ const o=order(),w=o[0];
+ if(S.pts[w]>0){S.tit[w]++;champ={ti:w,t:0};for(let i=0;i<180;i++)conf.push({x:W/2,y:H*.4,vx:(Math.random()-.5)*1700,vy:-Math.random()*1700-300,r:Math.random()*6,c:[TEAMS[w].c1,TEAMS[w].c2,'#ffd23f'][i%3],t:0})}
+ S.pts=TEAMS.map(()=>0);S.round++;S.end=S.dur>0?Date.now()+S.dur*60000:0;save();
+}
+
+// ---------- desenho ----------
+function rr(X,Y,w,h,r){x.beginPath();x.roundRect(X,Y,w,h,r)}
+function txt(t,X,Y,size,col,al='center',font='Lilita One'){x.font=size+'px "'+font+'",sans-serif';x.textAlign=al;x.lineWidth=size/6;x.strokeStyle='rgba(0,0,0,.55)';x.strokeText(t,X,Y);x.fillStyle=col;x.fillText(t,X,Y)}
+function shirt(X,Y,r,t){ // camisa genérica nas cores do time (sem escudo)
+ x.save();x.translate(X,Y);x.beginPath();
+ x.moveTo(-r*.55,-r*.8);x.lineTo(-r,-r*.45);x.lineTo(-r*.8,-r*.05);x.lineTo(-r*.55,-r*.2);x.lineTo(-r*.55,r*.85);x.lineTo(r*.55,r*.85);x.lineTo(r*.55,-r*.2);x.lineTo(r*.8,-r*.05);x.lineTo(r,-r*.45);x.lineTo(r*.55,-r*.8);x.lineTo(r*.2,-r*.8);x.quadraticCurveTo(0,-r*.55,-r*.2,-r*.8);x.closePath();
+ x.fillStyle=t.c1;x.fill();x.save();x.clip();x.fillStyle=t.c2;for(let i=-3;i<3;i+=2)x.fillRect(i*r*.22,-r,r*.22,r*2);x.restore();
+ x.lineWidth=4;x.strokeStyle='rgba(255,255,255,.85)';x.stroke();x.restore();
+}
+const fmt=n=>Math.floor(n).toLocaleString('pt-BR');
+function mmss(ms){ms=Math.max(0,ms);const s=Math.ceil(ms/1000);return String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0')}
+
+function draw(dt){
+ // gramado
+ const g=x.createLinearGradient(0,0,0,H);g.addColorStop(0,'#0b3d22');g.addColorStop(1,'#06200f');x.fillStyle=g;x.fillRect(0,0,W,H);
+ x.fillStyle='rgba(255,255,255,.035)';for(let i=0;i<12;i+=2)x.fillRect(0,i*H/12,W,H/12);
+ x.strokeStyle='rgba(255,255,255,.08)';x.lineWidth=6;x.beginPath();x.arc(W/2,H/2,220,0,7);x.stroke();x.beginPath();x.moveTo(0,H/2);x.lineTo(W,H/2);x.stroke();
+
+ // cabeçalho
+ x.fillStyle='rgba(0,0,0,.55)';rr(40,50,W-80,230,36);x.fill();
+ txt('BRASILEIRÃO DA LIVE',W/2,128,64,'#ffd23f');
+ txt('@jeff100midia',W/2,176,32,'#ffffff','center','Nunito');
+ const left=S.end?S.end-Date.now():0;
+ txt('RODADA '+S.round,90,248,40,'#7ee0a0','left');
+ txt(S.dur>0?'⏱ '+mmss(left):'sem limite',W-90,248,40,left<30000&&S.dur>0?'#ff6b6b':'#ffffff','right');
+
+ // tabela
+ const o=order(),top=310,rh=114;
+ o.forEach((ti,pos)=>{rowY[ti]+= (pos-rowY[ti])*Math.min(1,dt*6)});
+ const maxp=Math.max(1,...S.pts);
+ TEAMS.forEach((t,ti)=>{
+  const pos=o.indexOf(ti),y=top+rowY[ti]*rh;
+  x.fillStyle=pos===0&&S.pts[ti]>0?'rgba(255,210,63,.22)':'rgba(0,0,0,.45)';rr(40,y,W-80,rh-12,26);x.fill();
+  if(pos===0&&S.pts[ti]>0){x.strokeStyle='#ffd23f';x.lineWidth=4;rr(40,y,W-80,rh-12,26);x.stroke()}
+  txt((pos+1)+'º',100,y+70,46,pos===0?'#ffd23f':'#ffffff');
+  shirt(190,y+52,40,t);
+  txt(t.n,250,y+52,42,'#ffffff','left');
+  txt('🏆 '+S.tit[ti],250,y+90,26,'#ffd23f','left','Nunito');
+  const bw=330,bx=560;x.fillStyle='rgba(255,255,255,.12)';rr(bx,y+40,bw,24,12);x.fill();
+  x.fillStyle=t.c1==='#111111'?t.c2:t.c1;rr(bx,y+40,Math.max(24,bw*S.pts[ti]/maxp),24,12);x.fill();
+  txt(fmt(S.pts[ti]),W-70,y+66,46,'#ffffff','right');
+ });
+ // +pontos voando
+ pops.forEach(p=>{p.t+=dt;const y=top+rowY[p.ti]*rh+40-p.t*60;x.globalAlpha=Math.max(0,1-p.t/1.2);txt(p.txt,960,y,40,'#7ee0a0','right');x.globalAlpha=1});pops=pops.filter(p=>p.t<1.2);
+
+ // feed
+ feed.forEach(f=>f.t+=dt);feed=feed.filter(f=>f.t<10);
+ feed.forEach((f,i)=>{const y=1270+i*62;x.globalAlpha=Math.min(1,(10-f.t)/2);x.fillStyle='rgba(0,0,0,.6)';rr(40,y-44,W-80,56,20);x.fill();txt(f.a.slice(0,34),66,y-4,28,'#fff','left','Nunito');txt(f.b,W-66,y-4,28,f.c,'right','Nunito');x.globalAlpha=1});
+
+ // legenda presente -> time
+ const ly=1470;x.fillStyle='rgba(0,0,0,.6)';rr(40,ly,W-80,420,36);x.fill();
+ txt('Mande o presente do seu time!',W/2,ly+60,42,'#ffffff');
+ TEAMS.forEach((t,i)=>{const col=i%2,row=Math.floor(i/2),X=90+col*470,Y=ly+120+row*66;shirt(X+16,Y-12,22,t);txt(t.gn,X+52,Y,30,'#ffd23f','left','Nunito');txt('= '+t.n,X+52+x.measureText(t.gn).width+12,Y,30,'#ffffff','left','Nunito')});
+ txt('curtir +1  •  comentar +2  •  seguir +20  (pro seu time)',W/2,ly+400,28,'#7ee0ff','center','Nunito');
+
+ // status
+ x.fillStyle=live?'#3ddc84':ligado?'#ffd23f':'#ff4d6d';x.beginPath();x.arc(W-30,30,9,0,7);x.fill();
+
+ // campeão da rodada
+ if(champ){champ.t+=dt;const a=Math.min(1,champ.t*3,(5-champ.t));x.globalAlpha=Math.max(0,a);x.fillStyle='rgba(0,0,0,.7)';x.fillRect(0,H*.3,W,420);shirt(W/2,H*.3+120,80,TEAMS[champ.ti]);txt(TEAMS[champ.ti].n.toUpperCase(),W/2,H*.3+290,90,'#ffd23f');txt('CAMPEÃO DA RODADA!',W/2,H*.3+370,54,'#ffffff');x.globalAlpha=1;if(champ.t>5)champ=null}
+ conf.forEach(c=>{c.t+=dt;c.vy+=2200*dt;c.x+=c.vx*dt;c.y+=c.vy*dt;c.r+=dt*8;x.save();x.translate(c.x,c.y);x.rotate(c.r);x.fillStyle=c.c;x.fillRect(-8,-4,16,8);x.restore()});conf=conf.filter(c=>c.y<H+50);
+}
+function frame(now){const dt=Math.min(.05,(now-t0)/1000);t0=now;clock+=dt;if(S.dur>0&&S.end&&Date.now()>=S.end)endRound();draw(dt);requestAnimationFrame(frame)}
+
+// ---------- painel de teste ----------
+const gb=document.getElementById('gb');
+gb.innerHTML=TEAMS.map((t,i)=>'<button data-i="'+i+'" style="background:'+(t.c1==='#111111'?'#ddd':t.c1)+';color:'+(t.c1==='#111111'?'#111':'#fff')+';width:100%;margin-bottom:6px">'+t.gn+' → '+t.n+' <span>+10</span></button>').join('');
+gb.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const t=TEAMS[b.dataset.i];gift({giftName:t.g[0],diamondCount:1,repeatCount:1,uniqueId:'teste'},'teste')});
+document.getElementById('bl').onclick=()=>like({likeCount:10,uniqueId:'teste'},'teste');
+document.getElementById('bc').onclick=()=>chat({comment:'vamo!',uniqueId:'teste'},'teste');
+document.getElementById('bf').onclick=()=>follow({uniqueId:'teste'},'teste');
+const di=document.getElementById('dur');di.value=S.dur;di.addEventListener('change',()=>{const v=Math.max(0,Math.floor(+di.value||0));di.value=v;S.dur=v;S.end=v>0?Date.now()+v*60000:0;save()});
+document.getElementById('bn').onclick=endRound;
+document.getElementById('br').onclick=()=>{S={pts:TEAMS.map(()=>0),tit:TEAMS.map(()=>0),round:1,dur:S.dur,end:S.dur>0?Date.now()+S.dur*60000:0};save()};
+const obs=()=>document.body.classList.toggle('obs',location.hash==='#obs');obs();addEventListener('hashchange',obs);
+
+// ---------- conexão com o servidor ----------
+const st=document.getElementById('st');
+const WSURL=location.protocol.startsWith('http')?(location.protocol==='https:'?'wss://':'ws://')+location.host+'/ws':'ws://localhost:3000/ws';
+let live=false,ligado=false;
+function mostra(ok,t){st.classList.toggle('on',ok);st.lastChild.textContent=t}
+function connect(){
+ let ws;try{ws=new WebSocket(WSURL)}catch(e){setTimeout(connect,4000);return}
+ ws.onopen=()=>{ligado=true;mostra(false,'Servidor ok, aguardando a live')};
+ ws.onclose=()=>{ligado=false;live=false;mostra(false,'Sem conexão com o servidor');setTimeout(connect,4000)};
+ ws.onerror=()=>{try{ws.close()}catch(e){}};
+ ws.onmessage=ev=>{let m;try{m=JSON.parse(ev.data)}catch(e){return}const d=m.data||{},who=d.nickname||d.uniqueId||'';
+  if(m.event==='status'){live=!!d.live;mostra(live,String(d.texto||''));return}
+  if(m.event==='gift')gift(d,who);else if(m.event==='like')like(d,who);else if(m.event==='chat')chat(d,who);else if(m.event==='follow')follow(d,who);
+ };
+}
+connect();
+let lock=null;async function acorda(){try{if('wakeLock' in navigator&&!lock){lock=await navigator.wakeLock.request('screen');lock.addEventListener('release',()=>lock=null)}}catch(e){}}
+addEventListener('pointerdown',acorda);
+(document.fonts?document.fonts.load('40px "Lilita One"'):Promise.resolve()).finally(()=>requestAnimationFrame(frame));
+}
+</script>
+</body>
+</html>
