@@ -4,6 +4,7 @@
 
 import http from 'node:http';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
@@ -101,5 +102,12 @@ function depois(seg = 30) {
 
 server.listen(PORT, () => {
   console.log('Noel nas Alturas rodando na porta', PORT, '| live de @' + USER);
+  const ips = Object.values(os.networkInterfaces()).flat()
+    .filter(i => i && (i.family === 'IPv4' || i.family === 4) && !i.internal).map(i => i.address);
+  console.log('');
+  console.log('===== NO IPHONE (mesmo Wi-Fi), abra no Safari: =====');
+  ips.forEach(ip => console.log('   http://' + ip + ':' + PORT + '/#obs'));
+  console.log('===== Deixe esta janela aberta durante a live =====');
+  console.log('');
   conectar();
 });
