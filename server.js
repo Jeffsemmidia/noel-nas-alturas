@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import { TikTokLiveConnection, WebcastEvent, UserOfflineError } from 'tiktok-live-connector';
 
-const USER = (process.env.TIKTOK_USER || 'jeffsemmidia').replace(/^@/, '');
+const USER = (process.env.TIKTOK_USER || 'jeff100midia').replace(/^@/, '');
 const PORT = process.env.PORT || 3000;
 const DIR = path.dirname(fileURLToPath(import.meta.url));
 const PAGE = path.join(DIR, 'public', 'index.html');
