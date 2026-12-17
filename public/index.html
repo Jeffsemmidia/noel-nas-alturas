@@ -193,7 +193,7 @@ function drawSnow(dt){x.fillStyle='rgba(255,255,255,.85)';snow.forEach(f=>{f.y+=
 
 function drawHUD(){
  x.fillStyle='rgba(60,8,20,.72)';rr(40,60,W-80,250,36);x.fill();
- txt('NOEL NAS ALTURAS',W/2,112,46,'#ff5a6e');txt('@jeffsemmidia',W/2,156,32,'#ffd23f','center','Nunito');
+ txt('NOEL NAS ALTURAS',W/2,112,46,'#ff5a6e');txt('@jeff100midia',W/2,156,32,'#ffd23f','center','Nunito');
  txt(fmt(s.h)+' m',W/2,250,96,'#fff');
  txt('recorde '+fmt(s.rec)+' m',90,232,34,'#c9c2ff','left','Nunito');
  txt('meta '+fmt(s.goal)+' m',W-90,232,34,'#c9c2ff','right','Nunito');
@@ -203,7 +203,7 @@ function drawHUD(){
  const ly=H-320;x.fillStyle='rgba(60,8,20,.72)';rr(40,ly,W-80,290,36);x.fill();
  txt('Derrube o Noel!',W/2,ly+58,44,'#fff');
  GIFTS.forEach((g,i)=>{const col=i%3,row=Math.floor(i/3),X=110+col*300,Y=ly+118+row*72;x.fillStyle=g.c;x.beginPath();x.arc(X,Y-12,18,0,7);x.fill();txt(g.n,X+32,Y,34,'#fff','left','Nunito');txt('-'+g.f+' m',X+32,Y+34,30,g.c,'left','Nunito')});
- txt('Segue @jeffsemmidia = +10 m   •   curtir = sobe',W/2,ly+268,30,'#7ee0ff','center','Nunito');
+ txt('Segue @jeff100midia = +10 m   •   curtir = sobe',W/2,ly+268,30,'#7ee0ff','center','Nunito');
  // feed
  feed.forEach((f,i)=>{const y=H-380-i*70,al=Math.min(1,(12-f.t)/2);x.globalAlpha=al;x.fillStyle='rgba(12,8,36,.75)';rr(40,y-48,640,60,22);x.fill();txt(f.a.slice(0,30),64,y-6,30,'#fff','left','Nunito');txt(f.b,664,y-6,32,f.c,'right');x.globalAlpha=1});
  // avisos grandes
