@@ -37,8 +37,8 @@ body.obs canvas{height:100vh;height:100dvh;width:auto;max-width:100vw}
 <div id="st"><i></i><span>Conectando…</span></div>
 <small>Entre ao vivo e o jogo conecta sozinho na sua live. Sem live, use os botões para simular. Para a live, abra o link terminando em #obs (só o jogo, sem este painel).</small>
 <div id="gb"></div>
-<button id="bl" style="background:#7ee0ff">Curtidas +20 <span>sobe</span></button>
-<button id="bf" style="background:#3ddc84">Novo seguidor <span>+10 m</span></button>
+<button id="bl" style="background:#7ee0ff">Curtidas +20 <span>+20 m</span></button>
+<button id="bf" style="background:#3ddc84">Novo seguidor <span>+10 m</span></button><button id="bc" style="background:#ffffff">Comentário <span>+2 m</span></button>
 <label for="meta" style="font-weight:800">Meta (metros)</label><input id="meta" type="number" min="10" step="1" value="1000000" style="min-height:44px;border-radius:10px;border:0;padding:0 12px;font:800 16px Nunito,sans-serif">
 <button id="br" style="background:#d9d4ff">Recomeçar do zero</button>
 </aside>
@@ -72,8 +72,8 @@ function hit(g,count,who){
  pushFeed((who?'@'+who:'Alguém')+' mandou '+(count>1?count+'x ':'')+g.n,'-'+amt+' m',g.c);
 }
 function pushFeed(a,b,c){feed.unshift({a,b,c,t:0});feed.length=Math.min(feed.length,4)}
-function giftByName(name){name=(name||'').toLowerCase();return GIFTS.find(g=>g.k.includes(name))}
-function likes(n,who){boost+=n*.15;if(n>=5)pushFeed((who?'@'+who:'Galera')+' curtiu '+n+'x','sobe!','#7ee0ff')}
+function giftByName(name){name=(name||'').trim().toLowerCase();return GIFTS.find(g=>g.k.includes(name))}
+function likes(n,who){boost+=n;pushFeed((who?'@'+who:'Galera')+' curtiu '+n+'x','+'+n+' m','#7ee0ff')};function comment(t,who){boost+=2;t=String(t||'').trim();if(t.length>26)t=t.slice(0,25)+'…';pushFeed((who?'@'+who:'Alguém')+': '+t,'+2 m','#ffffff')}
 function follow(who){boost+=10;pushFeed((who?'@'+who:'Alguém')+' seguiu','+10 m','#3ddc84');floats.push({a:'+10 m',b:'impulso de seguidor',c:'#3ddc84',t:0})}
 
 function startFall(f){
@@ -203,7 +203,7 @@ function drawHUD(){
  const ly=H-320;x.fillStyle='rgba(60,8,20,.72)';rr(40,ly,W-80,290,36);x.fill();
  txt('Derrube o Noel!',W/2,ly+58,44,'#fff');
  GIFTS.forEach((g,i)=>{const col=i%3,row=Math.floor(i/3),X=110+col*300,Y=ly+118+row*72;x.fillStyle=g.c;x.beginPath();x.arc(X,Y-12,18,0,7);x.fill();txt(g.n,X+32,Y,34,'#fff','left','Nunito');txt('-'+g.f+' m',X+32,Y+34,30,g.c,'left','Nunito')});
- txt('Segue @jeff100midia = +10 m   •   curtir = sobe',W/2,ly+268,30,'#7ee0ff','center','Nunito');
+ txt('Segue = +10 m  •  comentar = +2 m  •  curtir = +1 m',W/2,ly+268,30,'#7ee0ff','center','Nunito');
  // feed
  feed.forEach((f,i)=>{const y=H-380-i*70,al=Math.min(1,(12-f.t)/2);x.globalAlpha=al;x.fillStyle='rgba(12,8,36,.75)';rr(40,y-48,640,60,22);x.fill();txt(f.a.slice(0,30),64,y-6,30,'#fff','left','Nunito');txt(f.b,664,y-6,32,f.c,'right');x.globalAlpha=1});
  // avisos grandes
@@ -228,7 +228,7 @@ const gb=document.getElementById('gb');
 gb.innerHTML=GIFTS.map((g,i)=>'<button data-i="'+i+'" style="background:'+g.c+';width:100%;margin-bottom:8px">'+g.n+' <span>-'+g.f+' m</span></button>').join('');
 gb.addEventListener('click',e=>{const b=e.target.closest('button');if(b)hit(GIFTS[b.dataset.i],1,'teste')});
 document.getElementById('bl').onclick=()=>likes(20,'teste');
-document.getElementById('bf').onclick=()=>follow('teste');
+document.getElementById('bf').onclick=()=>follow('teste');document.getElementById('bc').onclick=()=>comment('Vai Noel!','teste');
 document.getElementById('br').onclick=()=>{s={h:0,rec:0,goal:+document.getElementById('meta').value||1000000};cam=0;falls=[];fall=null;feed=[]};
 const mi=document.getElementById('meta');mi.value=s.goal;mi.addEventListener('change',()=>{const v=Math.max(10,Math.floor(+mi.value||0));mi.value=v;s.goal=v});
 const obs=()=>document.body.classList.toggle('obs',location.hash==='#obs');obs();addEventListener('hashchange',obs);
@@ -247,8 +247,8 @@ function connect(){
  ws.onerror=()=>{try{ws.close()}catch(e){}};
  ws.onmessage=ev=>{let m;try{m=JSON.parse(ev.data)}catch(e){return}const d=m.data||{},who=d.nickname||d.uniqueId||'';
   if(m.event==='status'){live=!!d.live;mostra(live,String(d.texto||''));if(live)pushFeed('Jogo conectado na live','valendo!','#3ddc84');return}
-  if(m.event==='gift'){if(d.giftType===1&&!d.repeatEnd)return;const g=giftByName(d.giftName)||{n:d.giftName||'presente',f:Math.max(3,Math.min(200,d.diamondCount||3)),c:'#ffffff'};hit(g,d.repeatCount||1,who)}
-  else if(m.event==='like')likes(d.likeCount||1,who);
+  if(m.event==='gift'){if(d.giftType===1&&!d.repeatEnd)return;const g=giftByName(d.giftName)||(d.diamondCount===1?GIFTS[0]:null)||{n:d.giftName||'presente',f:Math.max(10,Math.min(200,(d.diamondCount||1)*10)),c:'#ffffff'};hit(g,d.repeatCount||1,who)}
+  else if(m.event==='like')likes(d.likeCount||1,who);else if(m.event==='chat')comment(d.comment,who);
   else if(m.event==='follow'||(m.event==='social'&&String(d.displayType||'').includes('follow')))follow(who);
  };
 }
