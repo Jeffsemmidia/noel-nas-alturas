@@ -78,14 +78,14 @@ async function conectar() {
     conn.on(WebcastEvent.FOLLOW, d => send('follow', quem(d.user)));
     conn.on(WebcastEvent.STREAM_END, () => { setStatus(false, 'A live terminou'); depois(); });
     conn.on('disconnected', () => { setStatus(false, 'Conexão com a live caiu, tentando de novo'); depois(); });
-    conn.on('error', e => console.log('[erro]', String(e?.info || e?.message || e).slice(0, 200)));
+    conn.on('error', e => console.log('[erro]', String(e?.info || e?.message || e).slice(0, 1500)));
 
     const st = await conn.connect();
     setStatus(true, 'Conectado na live de @' + USER);
     console.log('roomId', st.roomId);
   } catch (e) {
     const offline = e instanceof UserOfflineError || /offline|not live/i.test(String(e?.message || e));
-    console.log('[conexao]', offline ? 'usuario offline' : String(e?.message || e?.info || e).slice(0, 200));
+    console.log('[conexao]', offline ? 'usuario offline' : String(e?.message || e?.info || e).slice(0, 1500));
     setStatus(false, offline ? 'Aguardando a live de @' + USER : 'Procurando a live de @' + USER + '…');
     depois(offline ? 30 : 20);
   } finally {
