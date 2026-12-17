@@ -1,0 +1,105 @@
+// Noel nas Alturas: servidor do jogo + ponte de presentes da live do TikTok
+// Serve o jogo (pasta public) e repassa presentes, curtidas e seguidores da live
+// para o jogo aberto no navegador, por WebSocket no caminho /ws.
+
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { WebSocketServer } from 'ws';
+import { TikTokLiveConnection, WebcastEvent, UserOfflineError } from 'tiktok-live-connector';
+
+const USER = (process.env.TIKTOK_USER || 'jeffsemmidia').replace(/^@/, '');
+const PORT = process.env.PORT || 3000;
+const DIR = path.dirname(fileURLToPath(import.meta.url));
+const PAGE = path.join(DIR, 'public', 'index.html');
+
+// ---------- site ----------
+const server = http.createServer((req, res) => {
+  const url = req.url.split('?')[0];
+  if (url === '/saude') {
+    res.writeHead(200, { 'content-type': 'application/json' });
+    return res.end(JSON.stringify({ ok: true, usuario: USER, status }));
+  }
+  if (url === '/' || url === '/index.html') {
+    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache' });
+    return fs.createReadStream(PAGE).pipe(res);
+  }
+  res.writeHead(404); res.end('Nao encontrado');
+});
+
+// ---------- ponte para o jogo ----------
+const wss = new WebSocketServer({ server, path: '/ws' });
+let status = { live: false, texto: 'Aguardando a live de @' + USER };
+
+function send(event, data) {
+  const msg = JSON.stringify({ event, data });
+  for (const c of wss.clients) if (c.readyState === 1) c.send(msg);
+}
+function setStatus(live, texto) {
+  status = { live, texto };
+  console.log('[status]', texto);
+  send('status', status);
+}
+wss.on('connection', ws => {
+  ws.send(JSON.stringify({ event: 'status', data: status }));
+  ws.isAlive = true;
+  ws.on('pong', () => { ws.isAlive = true; });
+});
+setInterval(() => {
+  for (const ws of wss.clients) {
+    if (!ws.isAlive) { ws.terminate(); continue; }
+    ws.isAlive = false; ws.ping();
+  }
+}, 25000);
+
+// ---------- conexão com a live ----------
+let conn = null, tentando = false;
+const quem = u => ({ uniqueId: u?.uniqueId || '', nickname: u?.nickname || u?.uniqueId || '' });
+
+async function conectar() {
+  if (tentando) return;
+  tentando = true;
+  try {
+    conn = new TikTokLiveConnection(USER, { processInitialData: false });
+
+    conn.on(WebcastEvent.GIFT, d => {
+      const g = d.giftDetails || {};
+      send('gift', {
+        giftName: g.giftName || d.extendedGiftInfo?.name || '',
+        giftType: g.giftType,
+        repeatEnd: !!d.repeatEnd,
+        repeatCount: d.repeatCount || 1,
+        diamondCount: g.diamondCount || 0,
+        ...quem(d.user)
+      });
+    });
+    conn.on(WebcastEvent.LIKE, d => send('like', { likeCount: d.likeCount || 1, ...quem(d.user) }));
+    conn.on(WebcastEvent.FOLLOW, d => send('follow', quem(d.user)));
+    conn.on(WebcastEvent.STREAM_END, () => { setStatus(false, 'A live terminou'); depois(); });
+    conn.on('disconnected', () => { setStatus(false, 'Conexão com a live caiu, tentando de novo'); depois(); });
+    conn.on('error', e => console.log('[erro]', String(e?.info || e?.message || e).slice(0, 200)));
+
+    const st = await conn.connect();
+    setStatus(true, 'Conectado na live de @' + USER);
+    console.log('roomId', st.roomId);
+  } catch (e) {
+    const offline = e instanceof UserOfflineError || /offline|not live/i.test(String(e?.message || e));
+    console.log('[conexao]', offline ? 'usuario offline' : String(e?.message || e?.info || e).slice(0, 200));
+    setStatus(false, offline ? 'Aguardando a live de @' + USER : 'Procurando a live de @' + USER + '…');
+    depois(offline ? 30 : 20);
+  } finally {
+    tentando = false;
+  }
+}
+let timer = null;
+function depois(seg = 30) {
+  if (timer) return;
+  try { conn?.removeAllListeners?.(); conn?.disconnect?.(); } catch {}
+  timer = setTimeout(() => { timer = null; conectar(); }, seg * 1000);
+}
+
+server.listen(PORT, () => {
+  console.log('Noel nas Alturas rodando na porta', PORT, '| live de @' + USER);
+  conectar();
+});
