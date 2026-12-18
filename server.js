@@ -26,7 +26,7 @@ const server = http.createServer((req, res) => {
     res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache' });
     return fs.createReadStream(PAGE).pipe(res);
   }
-  if (url === '/times' || url === '/times.html') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache' }); return fs.createReadStream(path.join(DIR, 'public', 'times.html')).pipe(res); } res.writeHead(404); res.end('Nao encontrado');
+  const pg = ['times', 'cavalos'].find(n => url === '/' + n || url === '/' + n + '.html'); if (pg) { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache' }); return fs.createReadStream(path.join(DIR, 'public', pg + '.html')).pipe(res); } res.writeHead(404); res.end('Nao encontrado');
 });
 
 // ---------- ponte para o jogo ----------
@@ -117,7 +117,7 @@ server.listen(PORT, () => {
     .filter(i => i && (i.family === 'IPv4' || i.family === 4) && !i.internal).map(i => i.address);
   console.log('');
   console.log('===== NO IPHONE (mesmo Wi-Fi), abra no Safari: =====');
-  ips.forEach(ip => { console.log('   Noel:  http://' + ip + ':' + PORT + '/#obs'); console.log('   Times: http://' + ip + ':' + PORT + '/times#obs'); });
+  ips.forEach(ip => { console.log('   Noel:  http://' + ip + ':' + PORT + '/#obs'); console.log('   Times: http://' + ip + ':' + PORT + '/times#obs'); console.log('   Cavalos: http://' + ip + ':' + PORT + '/cavalos#obs'); });
   console.log('===== Deixe esta janela aberta durante a live =====');
   console.log('');
   conectar();
