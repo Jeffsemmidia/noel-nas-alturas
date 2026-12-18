@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Corrida da Live">
+<title>Corrida de Cavalos da Live</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Nunito:wght@600;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:#1b1208;color:#fff;font:16px/1.5 Nunito,system-ui,sans-serif;height:100vh;overflow:hidden;display:flex;align-items:center;justify-content:center;gap:20px}
+canvas{height:100vh;width:auto;max-width:100vw;aspect-ratio:9/16;display:block}
+#p{width:290px;background:#2a1d0f;border-radius:16px;padding:16px;display:flex;flex-direction:column;gap:8px;max-height:96vh;overflow:auto}
+#p h2{font:24px 'Lilita One',sans-serif;margin:0}
+#p small{color:#e0cfb4}
+#p button{min-height:40px;border:0;border-radius:10px;font:800 14px Nunito,sans-serif;cursor:pointer;color:#1b1208;text-align:left;padding:0 12px;display:flex;justify-content:space-between;align-items:center}
+#p button:focus-visible{outline:3px solid #fff;outline-offset:2px}
+#p input{min-height:40px;border-radius:10px;border:0;padding:0 12px;font:800 15px Nunito,sans-serif}
+#st{display:flex;gap:8px;align-items:center;font-weight:800}
+#st i{width:12px;height:12px;border-radius:50%;background:#ff4d6d;flex:none}
+#st.on i{background:#3ddc84}
+@media(max-width:800px){body{display:block;overflow:auto;height:auto}canvas{height:auto;width:100vw}#p{width:auto;margin:12px;max-height:none}}
+body.obs #p{display:none}
+body.obs{display:flex;height:100vh;height:100dvh;overflow:hidden;background:#000}
+body.obs canvas{height:100vh;height:100dvh;width:auto;max-width:100vw}
+</style>
+</head>
+<body>
+<canvas id="c" width="1080" height="1920" aria-label="Jogo Corrida de Cavalos da Live"></canvas>
+<aside id="p">
+<h2>Painel de teste</h2>
+<div id="st"><i></i><span>Conectando…</span></div>
+<small>Para a live, abra o link terminando em #obs (só o jogo). Clique num cavalo para escolher, depois use os botões.</small>
+<div id="gb"></div>
+<button id="bl" style="background:#7ee0ff">Curtidas +10 <span>+10</span></button>
+<button id="bc" style="background:#ffffff">Comentário <span>+2</span></button>
+<button id="bg" style="background:#ff7aa8">Rosa (1 diamante) <span>+10</span></button>
+<button id="bf" style="background:#3ddc84">Seguidor <span>+20</span></button>
+<label for="meta" style="font-weight:800">Chegada (pontos para vencer)</label>
+<input id="meta" type="number" min="10" step="10" value="500">
+<button id="bn" style="background:#ffd23f">Nova corrida (zera posições)</button>
+<button id="br" style="background:#d9d4ff">Zerar tudo (com vitórias)</button>
+</aside>
+<script>
+{
+const W=1080,H=1920;
+// cavalos: cor da sela + palavras que escolhem o cavalo no comentário
+const HORSES=[
+ {n:'Vermelho',c:'#e53935',k:['vermelho','vermelha','1']},
+ {n:'Azul',c:'#1e6fff',k:['azul','2']},
+ {n:'Preto',c:'#1a1a1a',k:['preto','preta','3']},
+ {n:'Verde',c:'#22b14c',k:['verde','4']},
+ {n:'Amarelo',c:'#ffcc00',k:['amarelo','amarela','5']},
+ {n:'Roxo',c:'#9b4dff',k:['roxo','roxa','6']}
+];
+const COAT=['#7a4a26','#5a3a22','#3b2a1e','#8a5a30','#6b4426','#4a2f1c'];
+const PT={like:1,chat:2,follow:20,diamond:10};
+const cv=document.getElementById('c'),x=cv.getContext('2d');
+const norm=s=>String(s||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim();
+
+let S={pts:HORSES.map(()=>0),win:HORSES.map(()=>0),race:1,goal:500};
+try{const v=JSON.parse(localStorage.getItem('corrida')||'null');if(v&&v.pts&&v.pts.length===HORSES.length)S=v}catch(e){}
+const save=()=>{try{localStorage.setItem('corrida',JSON.stringify(S))}catch(e){}};
+const fans={};let testHorse=0;
+let px=HORSES.map((h,i)=>S.pts[i]),feed=[],pops=[],conf=[],winner=null,clock=0,t0=performance.now(),lock2=0;
+
+function order(){return HORSES.map((h,i)=>i).sort((a,b)=>S.pts[b]-S.pts[a]||a-b)}
+function horseByText(t){const words=norm(t).split(/[^a-z0-9]+/);return HORSES.findIndex(h=>h.k.some(k=>words.includes(k)))}
+function pushFeed(a,b,c){feed.unshift({a,b,c,t:0});feed.length=Math.min(feed.length,3)}
+function key(d){return d.uniqueId||d.nickname||''}
+function add(hi,p,who,what){
+ if(hi<0||!p||winner)return;
+ S.pts[hi]=Math.min(S.goal,S.pts[hi]+p);save();
+ pops.push({hi,txt:'+'+p,t:0});
+ if(what)pushFeed((who?'@'+who+' ':'')+what,'+'+p+' '+HORSES[hi].n,'#ffd23f');
+ if(S.pts[hi]>=S.goal)finish(hi);
+}
+function myHorse(d){let hi=fans[key(d)];if(hi==null){hi=order()[HORSES.length-1];if(key(d))fans[key(d)]=hi}return hi}
+function gift(d,who){
+ if(d.giftType===1&&!d.repeatEnd)return;
+ const n=d.repeatCount||1,p=(d.diamondCount||1)*PT.diamond*n;
+ add(myHorse(d),p,who,'mandou '+(n>1?n+'x ':'')+(d.giftName||'presente'));
+}
+function like(d,who){const hi=fans[key(d)];if(hi==null)return;add(hi,(d.likeCount||1)*PT.like,who,'curtiu '+(d.likeCount||1)+'x')}
+function chat(d,who){
+ const j=horseByText(d.comment);
+ if(j>=0&&key(d)){const novo=fans[key(d)]!==j;fans[key(d)]=j;if(novo){pushFeed('@'+(who||'alguém')+' escolheu o '+HORSES[j].n,'bora!',HORSES[j].c==='#1a1a1a'?'#cccccc':HORSES[j].c);return}}
+ const hi=fans[key(d)];if(hi==null)return;add(hi,PT.chat,who,'comentou');
+}
+function follow(d,who){const hi=fans[key(d)];if(hi==null)return;add(hi,PT.follow,who,'seguiu')}
+
+function finish(hi){
+ S.win[hi]++;save();winner={hi,t:0};
+ for(let i=0;i<200;i++)conf.push({x:W/2,y:H*.4,vx:(Math.random()-.5)*1700,vy:-Math.random()*1700-300,r:Math.random()*6,c:[HORSES[hi].c,'#ffd23f','#ffffff'][i%3],t:0});
+}
+function newRace(){S.pts=HORSES.map(()=>0);S.race++;save();winner=null}
+
+// ---------- desenho ----------
+function rr(X,Y,w,h,r){x.beginPath();x.roundRect(X,Y,w,h,r)}
+function txt(t,X,Y,size,col,al='center',font='Lilita One'){x.font=size+'px "'+font+'",sans-serif';x.textAlign=al;x.lineWidth=size/6;x.strokeStyle='rgba(0,0,0,.6)';x.strokeText(t,X,Y);x.fillStyle=col;x.fillText(t,X,Y)}
+function horse(X,Y,s,ph,hi,run){ // cavalo de lado, olhando pra direita
+ const coat=COAT[hi],dark='#24160c',sad=HORSES[hi].c;
+ x.save();x.translate(X,Y);x.scale(s,s);
+ const b=run?Math.sin(ph*2)*4:0;x.translate(0,b);
+ // pernas (galope)
+ x.strokeStyle=dark;x.lineWidth=9;x.lineCap='round';
+ const L=(bx,by,a)=>{x.beginPath();x.moveTo(bx,by);const kx=bx+Math.sin(a)*14,ky=by+22;x.lineTo(kx,ky);x.lineTo(kx+Math.sin(a+.8)*10,ky+22);x.stroke()};
+ const a=run?ph:0;
+ L(-34,10,Math.sin(a)*1.1);L(-24,10,Math.sin(a+1.2)*1.1);L(30,10,Math.sin(a+3)*1.1);L(40,10,Math.sin(a+4.2)*1.1);
+ // cauda
+ x.strokeStyle=dark;x.lineWidth=10;x.beginPath();x.moveTo(-52,-10);x.quadraticCurveTo(-78,-6+Math.sin(ph*2)*6,-82,22);x.stroke();
+ // corpo
+ x.fillStyle=coat;x.beginPath();x.ellipse(0,-6,58,26,0,0,7);x.fill();
+ // pescoço e cabeça
+ x.beginPath();x.moveTo(34,-22);x.lineTo(62,-62);x.lineTo(80,-54);x.lineTo(58,-4);x.closePath();x.fill();
+ x.beginPath();x.ellipse(82,-58,24,12,.45,0,7);x.fill();
+ x.fillStyle=dark;x.beginPath();x.moveTo(58,-64);x.lineTo(52,-36);x.lineTo(42,-22);x.lineTo(56,-60);x.fill(); // crina
+ x.beginPath();x.moveTo(66,-72);x.lineTo(70,-84);x.lineTo(74,-70);x.fill(); // orelha
+ x.fillStyle='#fff';x.beginPath();x.arc(84,-62,3.5,0,7);x.fill();x.fillStyle='#000';x.beginPath();x.arc(85,-62,2,0,7);x.fill();
+ // sela (cor do cavalo) + número
+ x.fillStyle=sad;rr(-22,-34,46,30,8);x.fill();x.lineWidth=3;x.strokeStyle='rgba(255,255,255,.8)';x.stroke();
+ txt(String(hi+1),1,-12,22,sad==='#ffcc00'?'#1b1208':'#ffffff');
+ // jóquei
+ x.fillStyle=sad;x.beginPath();x.ellipse(0,-52,13,18,-.3,0,7);x.fill();
+ x.fillStyle='#f2c3a0';x.beginPath();x.arc(8,-76,10,0,7);x.fill();
+ x.fillStyle=sad;x.beginPath();x.arc(8,-79,10,Math.PI,0);x.fill();x.fillRect(8,-81,14,4);
+ x.strokeStyle=sad;x.lineWidth=6;x.beginPath();x.moveTo(4,-50);x.lineTo(36,-46);x.stroke();
+ x.restore();
+}
+const fmt=n=>Math.floor(n).toLocaleString('pt-BR');
+
+function draw(dt){
+ // céu e arquibancada
+ const g=x.createLinearGradient(0,0,0,H);g.addColorStop(0,'#3a6fb0');g.addColorStop(.18,'#8fb8e6');g.addColorStop(.19,'#2e7d32');g.addColorStop(1,'#1b5e20');x.fillStyle=g;x.fillRect(0,0,W,H);
+ // cabeçalho
+ x.fillStyle='rgba(0,0,0,.55)';rr(40,50,W-80,230,36);x.fill();
+ txt('CORRIDA DE CAVALOS',W/2,128,64,'#ffd23f');
+ txt('@jeff100midia',W/2,176,32,'#ffffff','center','Nunito');
+ txt('CORRIDA '+S.race,90,248,40,'#ffe9b0','left');
+ txt('chegada: '+fmt(S.goal)+' pts',W-90,248,40,'#ffffff','right');
+
+ // pista
+ const top=310,lh=150,sx=175,fx=940,len=fx-sx;
+ x.fillStyle='#a0703f';rr(20,top-10,W-40,lh*HORSES.length+20,24);x.fill();
+ for(let i=0;i<HORSES.length;i++){const y=top+i*lh;x.fillStyle=i%2?'#b07b46':'#a46f3c';x.fillRect(30,y,W-60,lh);x.fillStyle='rgba(255,255,255,.55)';x.fillRect(30,y+lh-3,W-60,3)}
+ // largada e chegada
+ x.fillStyle='rgba(255,255,255,.7)';x.fillRect(sx-4,top,6,lh*HORSES.length);
+ for(let r=0;r<lh*HORSES.length/20;r++)for(let c=0;c<2;c++){x.fillStyle=(r+c)%2?'#111':'#fff';x.fillRect(fx+c*20,top+r*20,20,20)}
+ const o=order();
+ HORSES.forEach((h,hi)=>{
+  px[hi]+=(S.pts[hi]-px[hi])*Math.min(1,dt*4);
+  const y=top+hi*lh,hx=sx+len*Math.min(1,px[hi]/S.goal),moving=Math.abs(S.pts[hi]-px[hi])>.5||winner?.hi===hi;
+  // faixa da cor
+  x.fillStyle=h.c;x.fillRect(30,y+8,14,lh-16);
+  horse(hx,y+lh-46,1.05,clock*(moving?14:5)+hi,hi,true);
+  const pos=o.indexOf(hi)+1;
+  txt(pos+'º',60,y+44,34,pos===1&&S.pts[hi]>0?'#ffd23f':'#ffffff');
+  txt(fmt(S.pts[hi]),Math.min(hx+120,fx-30),y+40,32,'#ffffff','left','Nunito');
+  if(S.win[hi])txt('🏆'+S.win[hi],Math.min(hx+120,fx-30),y+76,26,'#ffd23f','left','Nunito');
+ });
+ pops.forEach(p=>{p.t+=dt;const hx=sx+len*Math.min(1,px[p.hi]/S.goal),y=top+p.hi*lh+30-p.t*50;x.globalAlpha=Math.max(0,1-p.t/1.2);txt(p.txt,hx,y,38,'#ffd23f');x.globalAlpha=1});pops=pops.filter(p=>p.t<1.2);
+
+ // feed
+ feed.forEach(f=>f.t+=dt);feed=feed.filter(f=>f.t<10);
+ feed.forEach((f,i)=>{const y=1290+i*60;x.globalAlpha=Math.min(1,(10-f.t)/2);x.fillStyle='rgba(0,0,0,.6)';rr(40,y-42,W-80,54,20);x.fill();txt(f.a.slice(0,34),66,y-4,28,'#fff','left','Nunito');txt(f.b,W-66,y-4,28,f.c,'right','Nunito');x.globalAlpha=1});
+
+ // regras
+ const ly=1480;x.fillStyle='rgba(0,0,0,.6)';rr(40,ly,W-80,410,36);x.fill();
+ txt('1) Comente a cor do seu cavalo:',W/2,ly+58,40,'#ffffff');
+ HORSES.forEach((h,i)=>{const col=i%3,row=Math.floor(i/3),X=110+col*300,Y=ly+128+row*70;x.fillStyle=h.c;rr(X-30,Y-34,48,42,8);x.fill();x.strokeStyle='#fff';x.lineWidth=3;x.stroke();txt(String(i+1),X-6,Y-4,28,h.c==='#ffcc00'?'#1b1208':'#fff');txt(h.n,X+30,Y,34,'#ffd23f','left','Nunito')});
+ txt('2) Faça ele correr:',W/2,ly+300,36,'#ffffff');
+ txt('curtir +1 • comentar +2 • seguir +20 • presente = diamantes x10',W/2,ly+355,27,'#7ee0ff','center','Nunito');
+
+ x.fillStyle=live?'#3ddc84':ligado?'#ffd23f':'#ff4d6d';x.beginPath();x.arc(W-30,30,9,0,7);x.fill();
+
+ // vencedor
+ if(winner){winner.t+=dt;const a=Math.min(1,winner.t*3);x.globalAlpha=a;x.fillStyle='rgba(0,0,0,.75)';x.fillRect(0,H*.28,W,460);horse(W/2-20,H*.28+190,2.0,clock*14,winner.hi,true);txt('CAVALO '+HORSES[winner.hi].n.toUpperCase(),W/2,H*.28+330,84,'#ffd23f');txt('VENCEU A CORRIDA!',W/2,H*.28+410,56,'#ffffff');x.globalAlpha=1;if(winner.t>6)newRace()}
+ conf.forEach(c=>{c.t+=dt;c.vy+=2200*dt;c.x+=c.vx*dt;c.y+=c.vy*dt;c.r+=dt*8;x.save();x.translate(c.x,c.y);x.rotate(c.r);x.fillStyle=c.c;x.fillRect(-8,-4,16,8);x.restore()});conf=conf.filter(c=>c.y<H+50);
+}
+function frame(now){const dt=Math.min(.05,(now-t0)/1000);t0=now;clock+=dt;draw(dt);requestAnimationFrame(frame)}
+
+// ---------- painel de teste ----------
+const gb=document.getElementById('gb');
+function painel(){gb.innerHTML=HORSES.map((h,i)=>'<button data-i="'+i+'" style="background:'+(h.c==='#1a1a1a'?'#ddd':h.c)+';color:'+(h.c==='#ffcc00'||h.c==='#1a1a1a'?'#111':'#fff')+';width:100%;margin-bottom:6px">'+(i===testHorse?'✔ ':'')+'Escolher '+h.n+'</button>').join('')}
+painel();
+gb.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;testHorse=+b.dataset.i;chat({comment:HORSES[testHorse].k[0],uniqueId:'teste'},'teste');painel()});
+document.getElementById('bl').onclick=()=>like({likeCount:10,uniqueId:'teste'},'teste');
+document.getElementById('bc').onclick=()=>chat({comment:'corre!',uniqueId:'teste'},'teste');
+document.getElementById('bg').onclick=()=>gift({giftName:'Rosa',diamondCount:1,repeatCount:1,uniqueId:'teste'},'teste');
+document.getElementById('bf').onclick=()=>follow({uniqueId:'teste'},'teste');
+const mi=document.getElementById('meta');mi.value=S.goal;mi.addEventListener('change',()=>{const v=Math.max(10,Math.floor(+mi.value||0));mi.value=v;S.goal=v;save()});
+document.getElementById('bn').onclick=newRace;
+document.getElementById('br').onclick=()=>{S={pts:HORSES.map(()=>0),win:HORSES.map(()=>0),race:1,goal:S.goal};save();winner=null};
+const obs=()=>document.body.classList.toggle('obs',location.hash==='#obs');obs();addEventListener('hashchange',obs);
+
+// ---------- conexão com o servidor ----------
+const st=document.getElementById('st');
+const WSURL=location.protocol.startsWith('http')?(location.protocol==='https:'?'wss://':'ws://')+location.host+'/ws':'ws://localhost:3000/ws';
+let live=false,ligado=false;
+function mostra(ok,t){st.classList.toggle('on',ok);st.lastChild.textContent=t}
+function connect(){
+ let ws;try{ws=new WebSocket(WSURL)}catch(e){setTimeout(connect,4000);return}
+ ws.onopen=()=>{ligado=true;mostra(false,'Servidor ok, aguardando a live')};
+ ws.onclose=()=>{ligado=false;live=false;mostra(false,'Sem conexão com o servidor');setTimeout(connect,4000)};
+ ws.onerror=()=>{try{ws.close()}catch(e){}};
+ ws.onmessage=ev=>{let m;try{m=JSON.parse(ev.data)}catch(e){return}const d=m.data||{},who=d.nickname||d.uniqueId||'';
+  if(m.event==='status'){live=!!d.live;mostra(live,String(d.texto||''));return}
+  if(m.event==='gift')gift(d,who);else if(m.event==='like')like(d,who);else if(m.event==='chat')chat(d,who);else if(m.event==='follow')follow(d,who);
+ };
+}
+connect();
+let lock=null;async function acorda(){try{if('wakeLock' in navigator&&!lock){lock=await navigator.wakeLock.request('screen');lock.addEventListener('release',()=>lock=null)}}catch(e){}}
+addEventListener('pointerdown',acorda);
+(document.fonts?document.fonts.load('40px "Lilita One"'):Promise.resolve()).finally(()=>requestAnimationFrame(frame));
+}
+</script>
+</body>
+</html>
